@@ -1,9 +1,16 @@
+# This script simulates real-world social media activity by sending JSON-formatted tweets to Azure Event Hub.
+# Make sure you have installed the azure-eventhub package: pip install azure-eventhub
+
 from azure.eventhub import EventHubProducerClient, EventData
 import json
 import time
 
-eventhub_name = "your-event-hub-name"
-producer = EventHubProducerClient.from_connection_string("your-connection-string", eventhub_name=eventhub_name)
+# Update these values with those from your deployed environment.
+eventhub_name = "sampleeventhub"  # The Event Hub instance you created within your Event Hub Namespace.
+connection_string = "Endpoint=sb://<your-namespace>.servicebus.windows.net/;SharedAccessKeyName=<key-name>;SharedAccessKey=<key>;EntityPath=sampleeventhub"
+
+# Create a producer client to send messages to the Event Hub.
+producer = EventHubProducerClient.from_connection_string(connection_string, eventhub_name=eventhub_name)
 
 tweets = [
     {"text": "Great workplace culture at the #Marketing department in AcmeCorp", "hashtag": "#Marketing", "timestamp": "2025-02-10T10:00:00Z"},
@@ -28,9 +35,15 @@ tweets = [
     {"text": "Excellence in employee care in #HR led by AcmeCorp", "hashtag": "#HR", "timestamp": "2025-02-10T10:19:00Z"}
 ]
 
+# Continuously send a batch of tweets every 5 seconds.
 while True:
+    # Create a batch object.
     event_data_batch = producer.create_batch()
     for tweet in tweets:
+        # Convert each tweet to a JSON string and add it to the batch.
         event_data_batch.add(EventData(json.dumps(tweet)))
+    # Send the batch to the Event Hub.
     producer.send_batch(event_data_batch)
+    print("Batch sent with", len(tweets), "tweets.")
+    # Wait for 5 seconds before sending the next batch.
     time.sleep(5)

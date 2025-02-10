@@ -3,7 +3,7 @@
   "contentVersion": "1.0.0.0",
   "parameters": {
     "synapseWorkspaceName": {
-      "defaultValue": "[concat('synapse', uniqueString(resourceGroup().id))]",
+      "defaultValue": "synapse_learning",
       "type": "string"
     },
     "location": {
@@ -11,15 +11,15 @@
       "type": "string"
     },
     "eventHubNamespace": {
-      "defaultValue": "[concat('eventhub', uniqueString(resourceGroup().id))]",
+      "defaultValue": "eventhub_learning",
       "type": "string"
     },
     "storageAccountName": {
-      "defaultValue": "[concat('datalake', uniqueString(resourceGroup().id))]",
+      "defaultValue": "[concat('dlearning', uniqueString(resourceGroup().id))]",
       "type": "string"
     },
     "sparkPoolName": {
-      "defaultValue": "[concat('spark', substring(uniqueString(resourceGroup().id), 0, 6))]",
+      "defaultValue": "spark_learning",
       "type": "string",
       "maxLength": 15
     },
@@ -79,6 +79,19 @@
       "sku": {
         "name": "Standard",
         "tier": "Standard"
+      }
+    },
+    {
+      "type": "Microsoft.EventHub/namespaces/eventhubs",
+      "apiVersion": "2017-04-01",
+      "name": "[concat(parameters('eventHubNamespace'), '/sampleeventhub')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespace'))]"
+      ],
+      "properties": {
+        "messageRetentionInDays": 1,
+        "partitionCount": 2,
+        "status": "Active"
       }
     },
     {

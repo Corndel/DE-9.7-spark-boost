@@ -1,16 +1,34 @@
 # This script simulates real-world social media activity by sending JSON-formatted tweets to Azure Event Hub.
-# Make sure you have installed the azure-eventhub package: pip install azure-eventhub
+# Ensure the 'azure-eventhub' package is installed using: pip install azure-eventhub
 
 from azure.eventhub import EventHubProducerClient, EventData
 import json
 import time
+import subprocess
 
-# Update these values with those from your deployed environment.
-eventhub_name = "sampleeventhub"  # The Event Hub instance you created within your Event Hub Namespace.
-connection_string = "Endpoint=sb://<your-namespace>.servicebus.windows.net/;SharedAccessKeyName=<key-name>;SharedAccessKey=<key>;EntityPath=sampleeventhub"
+# Automatically detect the single available resource group in Azure
+resource_group = subprocess.getoutput("az group list --query '[0].name' -o tsv").strip()
+
+# Retrieve the Event Hub Namespace dynamically
+eventhub_namespace = subprocess.getoutput(f"az eventhubs namespace list --resource-group {resource_group} --query '[0].name' -o tsv").strip()
+
+# Retrieve the Event Hub Instance Name dynamically
+eventhub_instance = subprocess.getoutput(f"az eventhubs eventhub list --resource-group {resource_group} --namespace-name {eventhub_namespace} --query '[0].name' -o tsv").strip()
+
+# Retrieve the Event Hub connection string
+connection_string = subprocess.getoutput(f"az eventhubs namespace authorization-rule keys list --resource-group {resource_group} --namespace-name {eventhub_namespace} --name RootManageSharedAccessKey --query primaryConnectionString -o tsv").strip()
+
+# Validate that values were retrieved successfully
+if not resource_group or not eventhub_namespace or not eventhub_instance or not connection_string:
+    raise ValueError("Failed to retrieve required Azure Event Hub details. Ensure your Azure CLI is logged in and configured correctly.")
+
+# Print retrieved values (for debugging)
+print(f"Using Resource Group: {resource_group}")
+print(f"Using Event Hub Namespace: {eventhub_namespace}")
+print(f"Using Event Hub Instance: {eventhub_instance}")
 
 # Create a producer client to send messages to the Event Hub.
-producer = EventHubProducerClient.from_connection_string(connection_string, eventhub_name=eventhub_name)
+producer = EventHubProducerClient.from_connection_string(connection_string, eventhub_name=eventhub_instance)
 
 tweets = [
     {"text": "Great workplace culture at the #Marketing department in AcmeCorp", "hashtag": "#Marketing", "timestamp": "2025-02-10T10:00:00Z"},

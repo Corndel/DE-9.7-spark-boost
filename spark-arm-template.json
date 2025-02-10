@@ -1,0 +1,134 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "synapseWorkspaceName": {
+      "defaultValue": "[concat('synapse', uniqueString(resourceGroup().id))]",
+      "type": "string"
+    },
+    "location": {
+      "defaultValue": "[resourceGroup().location]",
+      "type": "string"
+    },
+    "eventHubNamespace": {
+      "defaultValue": "[concat('eventhub', uniqueString(resourceGroup().id))]",
+      "type": "string"
+    },
+    "storageAccountName": {
+      "defaultValue": "[concat('datalake', uniqueString(resourceGroup().id))]",
+      "type": "string"
+    },
+    "sparkPoolName": {
+      "defaultValue": "[concat('spark', substring(uniqueString(resourceGroup().id), 0, 6))]",
+      "type": "string",
+      "maxLength": 15
+    },
+    "sparkNodeSize": {
+      "defaultValue": "Small",
+      "type": "string",
+      "allowedValues": [
+        "Small",
+        "Medium",
+        "Large"
+      ]
+    },
+    "sparkNodeFamily": {
+      "defaultValue": "MemoryOptimized",
+      "type": "string",
+      "allowedValues": [
+        "MemoryOptimized",
+        "ComputeOptimized"
+      ]
+    }
+  },
+  "variables": {
+    "dlUrl": "[concat('https://', parameters('storageAccountName'), '.dfs.core.windows.net')]",
+    "containerName": "source"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2021-09-01",
+      "name": "[parameters('storageAccountName')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "kind": "StorageV2",
+      "properties": {
+        "isHnsEnabled": true,
+        "supportsHttpsTrafficOnly": true
+      }
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2021-09-01",
+      "name": "[concat(parameters('storageAccountName'), '/default/', variables('containerName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+      ],
+      "properties": {
+        "publicAccess": "None"
+      }
+    },
+    {
+      "type": "Microsoft.EventHub/namespaces",
+      "apiVersion": "2017-04-01",
+      "name": "[parameters('eventHubNamespace')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard",
+        "tier": "Standard"
+      }
+    },
+    {
+      "type": "Microsoft.Synapse/workspaces",
+      "apiVersion": "2021-06-01",
+      "name": "[parameters('synapseWorkspaceName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', variables('containerName'))]"
+      ],
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "defaultDataLakeStorage": {
+          "accountUrl": "[variables('dlUrl')]",
+          "filesystem": "[variables('containerName')]"
+        },
+        "publicNetworkAccess": "Enabled"
+      }
+    },
+    {
+      "type": "Microsoft.Synapse/workspaces/bigDataPools",
+      "apiVersion": "2019-06-01-preview",
+      "name": "[concat(parameters('synapseWorkspaceName'), '/', parameters('sparkPoolName'))]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Synapse/workspaces', parameters('synapseWorkspaceName'))]"
+      ],
+      "properties": {
+        "nodeCount": 3,
+        "nodeSizeFamily": "[parameters('sparkNodeFamily')]",
+        "nodeSize": "[parameters('sparkNodeSize')]",
+        "autoScale": {
+          "enabled": false,
+          "minNodeCount": 3,
+          "maxNodeCount": 3
+        },
+        "dynamicExecutorAllocation": {
+          "enabled": true,
+          "minExecutors": 1,
+          "maxExecutors": 2
+        },
+        "autoPause": {
+          "enabled": true,
+          "delayInMinutes": 15
+        },
+        "sparkVersion": "3.4"
+      }
+    }
+  ]
+}

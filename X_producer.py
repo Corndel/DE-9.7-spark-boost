@@ -53,15 +53,25 @@ tweets = [
     {"text": "Excellence in employee care in #HR led by AcmeCorp", "hashtag": "#HR", "timestamp": "2025-02-10T10:19:00Z"}
 ]
 
-# Continuously send a batch of tweets every 5 seconds.
+# Track the index to send tweets in order and loop when reaching the end
+tweet_index = 0
+
+# Continuously send 2 tweets every 5 seconds
 while True:
-    # Create a batch object.
+    # Create a batch object
     event_data_batch = producer.create_batch()
-    for tweet in tweets:
-        # Convert each tweet to a JSON string and add it to the batch.
+
+    # Add exactly 2 tweets per batch
+    for _ in range(2):
+        tweet = tweets[tweet_index]
         event_data_batch.add(EventData(json.dumps(tweet)))
-    # Send the batch to the Event Hub.
+
+        # Move to the next tweet
+        tweet_index = (tweet_index + 1) % len(tweets)  # Loops back to start if at the end
+
+    # Send the batch to the Event Hub
     producer.send_batch(event_data_batch)
-    print("Batch sent with", len(tweets), "tweets.")
-    # Wait for 5 seconds before sending the next batch.
+    print(f"Sent tweets {tweet_index-1} and {tweet_index} to Event Hub.")
+
+    # Wait for 5 seconds before sending the next batch
     time.sleep(5)

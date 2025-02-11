@@ -8,39 +8,21 @@ import time
 # Initialize Spark session inside Azure Synapse Spark Pool
 spark = SparkSession.builder.appName("TweetConsumer").getOrCreate()
 
-### 🔍 Automatically Detect Azure Resources ###
-try:
-    # Retrieve the only resource group (since there's only one)
-    resource_group = subprocess.getoutput("az group list --query '[0].name' -o tsv").strip()
+# Manually specify required Azure resource names instead of using 'az' commands
+resource_group = "1-2673f825-playground-sandbox"  # Manually get from Azure Portal
+eventhub_namespace = "eventhubXXXXX"  # Replace with your Event Hub Namespace
+eventhub_instance = "ehinstanceXXXXX"  # Replace with your Event Hub Instance
+storage_account_name = "datalakeXXXXX"  # Replace with your Storage Account Name
+data_lake_path = f"abfss://source@{storage_account_name}.dfs.core.windows.net/processed_tweets"
 
-    # Get the Event Hub Namespace
-    eventhub_namespace = subprocess.getoutput(f"az eventhubs namespace list --resource-group {resource_group} --query '[0].name' -o tsv").strip()
+if not all([resource_group, eventhub_namespace, eventhub_instance, connection_string, storage_account]):
+     raise ValueError("❌ Failed to retrieve one or more Azure resource details. Ensure your Azure CLI is logged in and configured correctly.")
 
-    # Get the Event Hub Instance Name
-    eventhub_instance = subprocess.getoutput(f"az eventhubs eventhub list --resource-group {resource_group} --namespace-name {eventhub_namespace} --query '[0].name' -o tsv").strip()
-
-    # Get the Event Hub connection string
-    connection_string = subprocess.getoutput(f"az eventhubs namespace authorization-rule keys list --resource-group {resource_group} --namespace-name {eventhub_namespace} --name RootManageSharedAccessKey --query primaryConnectionString -o tsv").strip()
-
-    # Get the Azure Storage Account Name
-    storage_account = subprocess.getoutput(f"az storage account list --resource-group {resource_group} --query '[0].name' -o tsv").strip()
-
-    # Construct Azure Data Lake path dynamically
-    data_lake_path = f"abfss://source@{storage_account}.dfs.core.windows.net/processed_tweets"
-
-    # Validate that all required values were retrieved successfully
-    if not all([resource_group, eventhub_namespace, eventhub_instance, connection_string, storage_account]):
-        raise ValueError("❌ Failed to retrieve one or more Azure resource details. Ensure your Azure CLI is logged in and configured correctly.")
-
-    print(f"✅ Using Resource Group: {resource_group}")
-    print(f"✅ Using Event Hub Namespace: {eventhub_namespace}")
-    print(f"✅ Using Event Hub Instance: {eventhub_instance}")
-    print(f"✅ Using Azure Storage Account: {storage_account}")
-    print(f"✅ Writing to Data Lake Path: {data_lake_path}")
-
-except Exception as e:
-    print("⚠️ Error retrieving Azure resources:", e)
-    raise
+print(f"✅ Using Resource Group: {resource_group}")
+print(f"✅ Using Event Hub Namespace: {eventhub_namespace}")
+print(f"✅ Using Event Hub Instance: {eventhub_instance}")
+print(f"✅ Using Azure Storage Account: {storage_account}")
+print(f"✅ Writing to Data Lake Path: {data_lake_path}")
 
 ### 🛠 Configure Spark to Read from Event Hub ###
 eh_conf = {

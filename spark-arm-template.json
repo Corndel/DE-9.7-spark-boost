@@ -98,6 +98,17 @@
       }
     },
     {
+      "type": "Microsoft.EventHub/namespaces/authorizationRules",
+      "apiVersion": "2017-04-01",
+      "name": "[concat(parameters('eventHubNamespace'), '/EventHubSharedAccessPolicy')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.EventHub/namespaces', parameters('eventHubNamespace'))]"
+      ],
+      "properties": {
+        "rights": ["Manage", "Send", "Listen"]
+      }
+    },
+    {
       "type": "Microsoft.Synapse/workspaces",
       "apiVersion": "2021-06-01",
       "name": "[parameters('synapseWorkspaceName')]",

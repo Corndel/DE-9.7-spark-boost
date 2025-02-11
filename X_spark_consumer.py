@@ -76,10 +76,14 @@ except Exception as e:
     raise e
 
 # 🔹 STEP 8: Aggregate Hashtag Counts in 20-Second Windows
+#Spark requires a watermark when using windowed aggregations in streaming.
+#This prevents excessive memory use and handles late-arriving data.
 hashtag_counts = tweets_df \
+    .withWatermark("timestamp", "1 minute") \  # Allows late data up to 1 min
     .groupBy(window(col("timestamp"), "20 seconds"), col("hashtag")) \
     .agg(count("*").alias("count")) \
     .orderBy(desc("count"))
+
 
 # 🔹 STEP 9: Write the Aggregated Data to Console for Debugging
 try:
@@ -98,6 +102,7 @@ except Exception as e:
     raise e
 
 # 🔹 STEP 10: Save Aggregated Data to Azure Data Lake
+# use complete mode to overwrite data each update.
 try:
     hashtag_counts.writeStream \
         .outputMode("append") \

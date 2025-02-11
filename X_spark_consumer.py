@@ -1,86 +1,84 @@
-# Import necessary libraries
-from pyspark.sql import SparkSession
-from pyspark.sql.functions import from_json, col, count, window, desc
-from pyspark.sql.types import StructType, StringType, TimestampType
-import subprocess
+# This script simulates real-world social media activity by sending JSON-formatted tweets to Azure Event Hub.
+# Ensure the 'azure-eventhub' package is installed using: pip install azure-eventhub
+
+from azure.eventhub import EventHubProducerClient, EventData
+import json
 import time
+import subprocess
 
-# Initialize Spark session inside Azure Synapse Spark Pool
-spark = SparkSession.builder.appName("TweetConsumer").getOrCreate()
+# Automatically detect the single available resource group in Azure
+resource_group = subprocess.getoutput("az group list --query '[0].name' -o tsv").strip()
 
-# Manually specify required Azure resource names instead of using 'az' commands
-resource_group = "1-2673f825-playground-sandbox"  # Manually get from Azure Portal
-eventhub_namespace = "eventhubXXXXX"  # Replace with your Event Hub Namespace
-eventhub_instance = "ehinstanceXXXXX"  # Replace with your Event Hub Instance
-storage_account_name = "datalakeXXXXX"  # Replace with your Storage Account Name
-data_lake_path = f"abfss://source@{storage_account_name}.dfs.core.windows.net/processed_tweets"
+# Retrieve the Event Hub Namespace dynamically
+eventhub_namespace = subprocess.getoutput(f"az eventhubs namespace list --resource-group {resource_group} --query '[0].name' -o tsv").strip()
 
-if not all([resource_group, eventhub_namespace, eventhub_instance, connection_string, storage_account]):
-     raise ValueError("❌ Failed to retrieve one or more Azure resource details. Ensure your Azure CLI is logged in and configured correctly.")
+# Retrieve the Event Hub Instance Name dynamically
+eventhub_instance = subprocess.getoutput(f"az eventhubs eventhub list --resource-group {resource_group} --namespace-name {eventhub_namespace} --query '[0].name' -o tsv").strip()
 
+# Retrieve the Event Hub connection string using the new Shared Access Policy from the ARM template
+eventhub_policy_name = "EventHubSharedAccessPolicy"  # Matches the policy name in your ARM template
+connection_string = subprocess.getoutput(
+    f"az eventhubs namespace authorization-rule keys list "
+    f"--resource-group {resource_group} --namespace-name {eventhub_namespace} "
+    f"--name {eventhub_policy_name} --query primaryConnectionString -o tsv"
+).strip()
+
+# Validate that values were retrieved successfully
+if not resource_group or not eventhub_namespace or not eventhub_instance or not connection_string:
+    raise ValueError("❌ Failed to retrieve required Azure Event Hub details. Ensure your Azure CLI is logged in and configured correctly.")
+
+# Print retrieved values (for debugging)
 print(f"✅ Using Resource Group: {resource_group}")
 print(f"✅ Using Event Hub Namespace: {eventhub_namespace}")
 print(f"✅ Using Event Hub Instance: {eventhub_instance}")
-print(f"✅ Using Azure Storage Account: {storage_account}")
-print(f"✅ Writing to Data Lake Path: {data_lake_path}")
+print(f"✅ Using Event Hub Policy: {eventhub_policy_name}")
+print(f"✅ Using Event Hub Connection String: {connection_string}")
 
-### 🛠 Configure Spark to Read from Event Hub ###
-eh_conf = {
-    "eventhubs.connectionString": connection_string
-}
+# Create a producer client to send messages to the Event Hub.
+producer = EventHubProducerClient.from_connection_string(connection_string, eventhub_name=eventhub_instance)
 
-### 📜 Define Schema for Incoming Tweets ###
-schema = StructType() \
-    .add("text", StringType()) \
-    .add("hashtag", StringType()) \
-    .add("timestamp", TimestampType())
+tweets = [
+    {"text": "Great workplace culture at the #Marketing department in AcmeCorp", "hashtag": "#Marketing", "timestamp": "2025-02-10T10:00:00Z"},
+    {"text": "Struggling with outdated AcmeCorp processes in #RetailOps", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:01:00Z"},
+    {"text": "Exceptional leadership in AcmeCorp #RetailOps", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:02:00Z"},
+    {"text": "AcmeCorp showcases innovative ideas coming out of #Marketing", "hashtag": "#Marketing", "timestamp": "2025-02-10T10:03:00Z"},
+    {"text": "Challenging times for AcmeCorp's #HR", "hashtag": "#HR", "timestamp": "2025-02-10T10:04:00Z"},
+    {"text": "Teamwork makes AcmeCorp's dream work in #HR", "hashtag": "#HR", "timestamp": "2025-02-10T10:05:00Z"},
+    {"text": "AcmeCorp seeing exciting new projects in #IT", "hashtag": "#IT", "timestamp": "2025-02-10T10:06:00Z"},
+    {"text": "Customer service excellence in #IT @AcmeCorp", "hashtag": "#IT", "timestamp": "2025-02-10T10:07:00Z"},
+    {"text": "Sustainable growth in #Logistics seen by AcmeCorp", "hashtag": "#Logistics", "timestamp": "2025-02-10T10:08:00Z"},
+    {"text": "@AcmeCorp: Dynamic strategies in #Logistics", "hashtag": "#Logistics", "timestamp": "2025-02-10T10:09:00Z"},
+    {"text": "@AcmeCorp: Creative marketing at its best in #HR", "hashtag": "#HR", "timestamp": "2025-02-10T10:10:00Z"},
+    {"text": "Advanced analytics driving change in #RetailOps in AcmeCorp", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:11:00Z"},
+    {"text": "Struggle for AcmeCorp's innovation in #R&D", "hashtag": "#R&D", "timestamp": "2025-02-10T10:12:00Z"},
+    {"text": "AcmeCorp benefits from efficiency and excellence in #RetailOps", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:13:00Z"},
+    {"text": "Agile practices improving outcomes in #IT at AcmeCorp", "hashtag": "#IT", "timestamp": "2025-02-10T10:14:00Z"},
+    {"text": "AcmeCorp implements robust security measures in #CyberSecurity", "hashtag": "#CyberSecurity", "timestamp": "2025-02-10T10:15:00Z"},
+    {"text": "Expanding AcmeCorp's market reach by their #Marketing department", "hashtag": "#Marketing", "timestamp": "2025-02-10T10:16:00Z"},
+    {"text": "Operational failures in #RetailOps seen by AcmeCorp", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:17:00Z"},
+    {"text": "Sustainable innovation in green #IT practices at AcmeCorp", "hashtag": "#IT", "timestamp": "2025-02-10T10:18:00Z"},
+    {"text": "Excellence in employee care in #HR led by AcmeCorp", "hashtag": "#HR", "timestamp": "2025-02-10T10:19:00Z"}
+]
 
-### 📥 Read from Event Hub as a Streaming DataFrame ###
-try:
-    tweets_df = spark.readStream \
-        .format("eventhubs") \
-        .options(**eh_conf) \
-        .load() \
-        .select(from_json(col("body").cast("string"), schema).alias("tweet")) \
-        .select("tweet.*")
+# Track the index to send tweets in order and loop when reaching the end
+tweet_index = 0
 
-except Exception as e:
-    print("❌ Failed to read from Event Hub. Check if the producer is running.")
-    raise
+# Continuously send 2 tweets every 5 seconds
+while True:
+    # Create a batch object
+    event_data_batch = producer.create_batch()
 
-### 📊 Count Hashtags in 20-Second Windows ###
-hashtag_counts = tweets_df \
-    .groupBy(window(col("timestamp"), "20 seconds"), col("hashtag")) \
-    .agg(count("*").alias("count")) \
-    .orderBy(desc("count"))
+    # Add exactly 2 tweets per batch
+    for _ in range(2):
+        tweet = tweets[tweet_index]
+        event_data_batch.add(EventData(json.dumps(tweet)))
 
-### ✅ Write results to console (for debugging) ###
-try:
-    query = hashtag_counts.writeStream \
-        .outputMode("complete") \
-        .format("console") \
-        .start()
+        # Move to the next tweet
+        tweet_index = (tweet_index + 1) % len(tweets)  # Loops back to start if at the end
 
-    print("✅ Streaming query successfully started.")
+    # Send the batch to the Event Hub
+    producer.send_batch(event_data_batch)
+    print(f"✅ Sent tweets {tweet_index-1} and {tweet_index} to Event Hub.")
 
-except Exception as e:
-    print("❌ Error starting streaming query:", e)
-    raise
-
-### 💾 Save results to Azure Data Lake ###
-try:
-    hashtag_counts.writeStream \
-        .outputMode("append") \
-        .format("parquet") \
-        .option("path", data_lake_path) \
-        .option("checkpointLocation", f"{data_lake_path}/checkpoints") \
-        .start()
-
-    print("✅ Successfully writing to Azure Data Lake.")
-
-except Exception as e:
-    print("❌ Error writing to Azure Data Lake:", e)
-    raise
-
-### 🔄 Keep Streaming Alive ###
-query.awaitTermination()
+    # Wait for 5 seconds before sending the next batch
+    time.sleep(5)

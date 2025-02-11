@@ -15,19 +15,24 @@ eventhub_namespace = subprocess.getoutput(f"az eventhubs namespace list --resour
 # Retrieve the Event Hub Instance Name dynamically
 eventhub_instance = subprocess.getoutput(f"az eventhubs eventhub list --resource-group {resource_group} --namespace-name {eventhub_namespace} --query '[0].name' -o tsv").strip()
 
-# Retrieve the Event Hub connection string
-connection_string = subprocess.getoutput(f"az eventhubs namespace authorization-rule keys list --resource-group {resource_group} --namespace-name {eventhub_namespace} --name RootManageSharedAccessKey --query primaryConnectionString -o tsv").strip()
+# Retrieve the Event Hub connection string using the new Shared Access Policy from the ARM template
+eventhub_policy_name = "EventHubSharedAccessPolicy"  # Matches the policy name in your ARM template
+connection_string = subprocess.getoutput(
+    f"az eventhubs namespace authorization-rule keys list "
+    f"--resource-group {resource_group} --namespace-name {eventhub_namespace} "
+    f"--name {eventhub_policy_name} --query primaryConnectionString -o tsv"
+).strip()
 
 # Validate that values were retrieved successfully
 if not resource_group or not eventhub_namespace or not eventhub_instance or not connection_string:
-    raise ValueError("Failed to retrieve required Azure Event Hub details. Ensure your Azure CLI is logged in and configured correctly.")
+    raise ValueError("❌ Failed to retrieve required Azure Event Hub details. Ensure your Azure CLI is logged in and configured correctly.")
 
 # Print retrieved values (for debugging)
-print(f"Using Resource Group: {resource_group}")
-print(f"Using Event Hub Namespace: {eventhub_namespace}")
-print(f"Using Event Hub Instance: {eventhub_instance}")
-print(f"Using Event Hub connection string: {connection_string}")
-
+print(f"✅ Using Resource Group: {resource_group}")
+print(f"✅ Using Event Hub Namespace: {eventhub_namespace}")
+print(f"✅ Using Event Hub Instance: {eventhub_instance}")
+print(f"✅ Using Event Hub Policy: {eventhub_policy_name}")
+print(f"✅ Using Event Hub Connection String: {connection_string}")
 
 # Create a producer client to send messages to the Event Hub.
 producer = EventHubProducerClient.from_connection_string(connection_string, eventhub_name=eventhub_instance)
@@ -73,7 +78,7 @@ while True:
 
     # Send the batch to the Event Hub
     producer.send_batch(event_data_batch)
-    print(f"Sent tweets {tweet_index-1} and {tweet_index} to Event Hub.")
+    print(f"✅ Sent tweets {tweet_index-1} and {tweet_index} to Event Hub.")
 
     # Wait for 5 seconds before sending the next batch
     time.sleep(5)

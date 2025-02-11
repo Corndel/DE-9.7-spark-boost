@@ -26,6 +26,8 @@ if not resource_group or not eventhub_namespace or not eventhub_instance or not 
 print(f"Using Resource Group: {resource_group}")
 print(f"Using Event Hub Namespace: {eventhub_namespace}")
 print(f"Using Event Hub Instance: {eventhub_instance}")
+print(f"Using Event Hub connection string: {connection_string}")
+
 
 # Create a producer client to send messages to the Event Hub.
 producer = EventHubProducerClient.from_connection_string(connection_string, eventhub_name=eventhub_instance)

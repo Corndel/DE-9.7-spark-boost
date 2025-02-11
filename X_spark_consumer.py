@@ -78,8 +78,9 @@ except Exception as e:
 # 🔹 STEP 8: Aggregate Hashtag Counts in 20-Second Windows
 #Spark requires a watermark when using windowed aggregations in streaming.
 #This prevents excessive memory use and handles late-arriving data.
+# Allows late data up to 1 min
 hashtag_counts = tweets_df \
-    .withWatermark("timestamp", "1 minute") \  # Allows late data up to 1 min
+    .withWatermark("timestamp", "1 minute") \
     .groupBy(window(col("timestamp"), "20 seconds"), col("hashtag")) \
     .agg(count("*").alias("count")) \
     .orderBy(desc("count"))

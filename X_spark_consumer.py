@@ -1,84 +1,115 @@
-# This script simulates real-world social media activity by sending JSON-formatted tweets to Azure Event Hub.
-# Ensure the 'azure-eventhub' package is installed using: pip install azure-eventhub
+# 🛠 Spark Streaming Consumer for Azure Event Hub in Azure Synapse
+# 🚀 This script processes real-time tweets from Event Hub and writes analytics to Azure Data Lake.
+# ❗ IMPORTANT: This script runs inside an Azure Synapse Spark Pool (not in a local Python environment).
 
-from azure.eventhub import EventHubProducerClient, EventData
-import json
-import time
-import subprocess
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import from_json, col, count, window, desc
+from pyspark.sql.types import StructType, StringType, TimestampType
 
-# Automatically detect the single available resource group in Azure
-resource_group = subprocess.getoutput("az group list --query '[0].name' -o tsv").strip()
+# 🔹 STEP 1: Manually Retrieve the Event Hub Connection String from Azure Portal
+# Since the consumer does not have access to 'az' CLI commands, you need to manually get the connection string.
 
-# Retrieve the Event Hub Namespace dynamically
-eventhub_namespace = subprocess.getoutput(f"az eventhubs namespace list --resource-group {resource_group} --query '[0].name' -o tsv").strip()
+# 🔸 Instructions to Retrieve the Connection String from the Azure UI:
+# 1️⃣ Open the **Azure Portal** (https://portal.azure.com).
+# 2️⃣ Navigate to **Event Hubs**.
+# 3️⃣ Click on your **Event Hub Namespace** (e.g., `eventhubsXXXXXX`).
+# 4️⃣ Under "Entities", select your **Event Hub Instance** (e.g., `ehinstanceXXXXXX`).
+# 5️⃣ In the left sidebar, go to **Shared Access Policies**.
+# 6️⃣ Click on the policy named **EventHubSharedAccessPolicy**.
+# 7️⃣ Copy the **Primary Connection String** and paste it below.
 
-# Retrieve the Event Hub Instance Name dynamically
-eventhub_instance = subprocess.getoutput(f"az eventhubs eventhub list --resource-group {resource_group} --namespace-name {eventhub_namespace} --query '[0].name' -o tsv").strip()
+# ❗ Manually set the connection string here:
+connection_string = "Endpoint=sb://eventhubsXXXXXX.servicebus.windows.net/;SharedAccessKeyName=EventHubSharedAccessPolicy;SharedAccessKey=XXXXX;EntityPath=ehinstanceXXXXXX"
 
-# Retrieve the Event Hub connection string using the new Shared Access Policy from the ARM template
-eventhub_policy_name = "EventHubSharedAccessPolicy"  # Matches the policy name in your ARM template
-connection_string = subprocess.getoutput(
-    f"az eventhubs namespace authorization-rule keys list "
-    f"--resource-group {resource_group} --namespace-name {eventhub_namespace} "
-    f"--name {eventhub_policy_name} --query primaryConnectionString -o tsv"
-).strip()
+# 🔹 STEP 2: Define the Suffix (Postfix) Assigned to Your Resources
+# The same **suffix** (postfix) used in the ARM template must be set here.
+postfix = "XXXXXX"  # 🔴 Replace this with your assigned suffix from the ARM deployment.
 
-# Validate that values were retrieved successfully
-if not resource_group or not eventhub_namespace or not eventhub_instance or not connection_string:
-    raise ValueError("❌ Failed to retrieve required Azure Event Hub details. Ensure your Azure CLI is logged in and configured correctly.")
+# 🔹 STEP 3: Construct Dynamic Resource Names
+eventhub_namespace = f"eventhub{postfix}"
+eventhub_instance = f"ehinstance{postfix}"
+storage_account_name = f"datalake{postfix}"
+data_lake_path = f"abfss://source@{storage_account_name}.dfs.core.windows.net/processed_tweets"
 
-# Print retrieved values (for debugging)
-print(f"✅ Using Resource Group: {resource_group}")
+# 🔹 STEP 4: Initialize Spark Session (Runs in Azure Synapse Spark Pool)
+spark = SparkSession.builder.appName("TweetConsumer").getOrCreate()
+
+# ✅ Print configuration details for verification
 print(f"✅ Using Event Hub Namespace: {eventhub_namespace}")
 print(f"✅ Using Event Hub Instance: {eventhub_instance}")
-print(f"✅ Using Event Hub Policy: {eventhub_policy_name}")
-print(f"✅ Using Event Hub Connection String: {connection_string}")
+print(f"✅ Using Azure Storage Account: {storage_account_name}")
+print(f"✅ Writing to Data Lake Path: {data_lake_path}")
 
-# Create a producer client to send messages to the Event Hub.
-producer = EventHubProducerClient.from_connection_string(connection_string, eventhub_name=eventhub_instance)
+# 🔹 STEP 5: Configure Spark to Read from Event Hub
+if not connection_string or "Endpoint" not in connection_string:
+    raise ValueError("❌ Connection string is missing or incorrectly set! Please follow the instructions above to retrieve it.")
 
-tweets = [
-    {"text": "Great workplace culture at the #Marketing department in AcmeCorp", "hashtag": "#Marketing", "timestamp": "2025-02-10T10:00:00Z"},
-    {"text": "Struggling with outdated AcmeCorp processes in #RetailOps", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:01:00Z"},
-    {"text": "Exceptional leadership in AcmeCorp #RetailOps", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:02:00Z"},
-    {"text": "AcmeCorp showcases innovative ideas coming out of #Marketing", "hashtag": "#Marketing", "timestamp": "2025-02-10T10:03:00Z"},
-    {"text": "Challenging times for AcmeCorp's #HR", "hashtag": "#HR", "timestamp": "2025-02-10T10:04:00Z"},
-    {"text": "Teamwork makes AcmeCorp's dream work in #HR", "hashtag": "#HR", "timestamp": "2025-02-10T10:05:00Z"},
-    {"text": "AcmeCorp seeing exciting new projects in #IT", "hashtag": "#IT", "timestamp": "2025-02-10T10:06:00Z"},
-    {"text": "Customer service excellence in #IT @AcmeCorp", "hashtag": "#IT", "timestamp": "2025-02-10T10:07:00Z"},
-    {"text": "Sustainable growth in #Logistics seen by AcmeCorp", "hashtag": "#Logistics", "timestamp": "2025-02-10T10:08:00Z"},
-    {"text": "@AcmeCorp: Dynamic strategies in #Logistics", "hashtag": "#Logistics", "timestamp": "2025-02-10T10:09:00Z"},
-    {"text": "@AcmeCorp: Creative marketing at its best in #HR", "hashtag": "#HR", "timestamp": "2025-02-10T10:10:00Z"},
-    {"text": "Advanced analytics driving change in #RetailOps in AcmeCorp", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:11:00Z"},
-    {"text": "Struggle for AcmeCorp's innovation in #R&D", "hashtag": "#R&D", "timestamp": "2025-02-10T10:12:00Z"},
-    {"text": "AcmeCorp benefits from efficiency and excellence in #RetailOps", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:13:00Z"},
-    {"text": "Agile practices improving outcomes in #IT at AcmeCorp", "hashtag": "#IT", "timestamp": "2025-02-10T10:14:00Z"},
-    {"text": "AcmeCorp implements robust security measures in #CyberSecurity", "hashtag": "#CyberSecurity", "timestamp": "2025-02-10T10:15:00Z"},
-    {"text": "Expanding AcmeCorp's market reach by their #Marketing department", "hashtag": "#Marketing", "timestamp": "2025-02-10T10:16:00Z"},
-    {"text": "Operational failures in #RetailOps seen by AcmeCorp", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:17:00Z"},
-    {"text": "Sustainable innovation in green #IT practices at AcmeCorp", "hashtag": "#IT", "timestamp": "2025-02-10T10:18:00Z"},
-    {"text": "Excellence in employee care in #HR led by AcmeCorp", "hashtag": "#HR", "timestamp": "2025-02-10T10:19:00Z"}
-]
+eh_conf = {"eventhubs.connectionString": connection_string}
 
-# Track the index to send tweets in order and loop when reaching the end
-tweet_index = 0
+# 🔹 STEP 6: Define Schema for Incoming Tweet Data
+schema = StructType() \
+    .add("text", StringType()) \
+    .add("hashtag", StringType()) \
+    .add("timestamp", TimestampType())
 
-# Continuously send 2 tweets every 5 seconds
-while True:
-    # Create a batch object
-    event_data_batch = producer.create_batch()
+# 🔹 STEP 7: Read Data from Event Hub as a Streaming DataFrame
+try:
+    tweets_df = spark.readStream \
+        .format("eventhubs") \
+        .options(**eh_conf) \
+        .load() \
+        .select(from_json(col("body").cast("string"), schema).alias("tweet")) \
+        .select("tweet.*")
 
-    # Add exactly 2 tweets per batch
-    for _ in range(2):
-        tweet = tweets[tweet_index]
-        event_data_batch.add(EventData(json.dumps(tweet)))
+    print("✅ Successfully connected to Event Hub.")
 
-        # Move to the next tweet
-        tweet_index = (tweet_index + 1) % len(tweets)  # Loops back to start if at the end
+except Exception as e:
+    print("❌ ERROR: Failed to read from Event Hub. Please check:")
+    print("   - Is the producer script running?")
+    print("   - Did you copy the correct connection string?")
+    print("   - Does the connection string have 'EntityPath' correctly set?")
+    print("   - Check Event Hub metrics in Azure to see if events are arriving.")
+    raise e
 
-    # Send the batch to the Event Hub
-    producer.send_batch(event_data_batch)
-    print(f"✅ Sent tweets {tweet_index-1} and {tweet_index} to Event Hub.")
+# 🔹 STEP 8: Aggregate Hashtag Counts in 20-Second Windows
+hashtag_counts = tweets_df \
+    .groupBy(window(col("timestamp"), "20 seconds"), col("hashtag")) \
+    .agg(count("*").alias("count")) \
+    .orderBy(desc("count"))
 
-    # Wait for 5 seconds before sending the next batch
-    time.sleep(5)
+# 🔹 STEP 9: Write the Aggregated Data to Console for Debugging
+try:
+    query = hashtag_counts.writeStream \
+        .outputMode("complete") \
+        .format("console") \
+        .start()
+
+    print("✅ Streaming query successfully started.")
+
+except Exception as e:
+    print("❌ ERROR: Failed to start streaming query. Possible causes:")
+    print("   - The Event Hub instance might not be receiving events.")
+    print("   - The schema definition might not match the incoming data format.")
+    print("   - There could be a connectivity issue with Azure Synapse.")
+    raise e
+
+# 🔹 STEP 10: Save Aggregated Data to Azure Data Lake
+try:
+    hashtag_counts.writeStream \
+        .outputMode("append") \
+        .format("parquet") \
+        .option("path", data_lake_path) \
+        .option("checkpointLocation", f"{data_lake_path}/checkpoints") \
+        .start()
+
+    print("✅ Successfully writing to Azure Data Lake.")
+
+except Exception as e:
+    print("❌ ERROR: Failed to write data to Data Lake. Please check:")
+    print("   - Does the storage account exist?")
+    print("   - Did you configure firewall rules to allow Synapse access?")
+    print("   - Is the correct storage path being used?")
+    raise e
+
+# 🔹 STEP 11: Keep Streaming Process Running
+query.awaitTermination()

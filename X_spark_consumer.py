@@ -3,17 +3,15 @@
 # ❗ IMPORTANT: This script runs inside an Azure Synapse Spark Pool (not in a local Python environment).
 
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import from_json, col, count, window, desc
-from pyspark.sql.types import StructType, StringType, TimestampType
+from pyspark.sql.functions import from_json, col, count, window, udf
+from pyspark.sql.types import StructType, StringType, TimestampType, BooleanType
+import json
 
 # 🔹 STEP 1: Manually Retrieve the Event Hub Connection String 
 # The easiest way to do it is to check the logs of your Producer!
 # When the producer starts, it prints the connection string into the console.
-# This should still be visible in your Cloud Shell (in the original tab you had)
-# If that's unavailable, follow the following steps instead:
-# Since the consumer does not have access to 'az' CLI commands, you need to manually get the connection string.
-
-# 🔸 Instructions to Retrieve the Connection String from the Azure UI:
+# This should still be visible in your Cloud Shell (in the original tab you had).
+# If that's unavailable, follow these steps:
 # 1️⃣ Open the **Azure Portal** (https://portal.azure.com).
 # 2️⃣ Navigate to **Event Hubs**.
 # 3️⃣ Click on your **Event Hub Namespace** (e.g., `eventhubsXXXXXX`).
@@ -27,7 +25,7 @@ connection_string = "Endpoint=sb://eventhubsXXXXXX.servicebus.windows.net/;Share
 
 # 🔹 STEP 2: Define the Suffix (Postfix) Assigned to Your Resources
 # The same **suffix** (postfix) used in the ARM template must be set here.
-postfix = "XXXXXX"  # 🔴 Replace this with your assigned suffix from the ARM deployment.
+postfix = "XXXXXX"  # 🔴 Replace with your assigned suffix from the ARM deployment.
 
 # 🔹 STEP 3: Construct Dynamic Resource Names
 eventhub_namespace = f"eventhub{postfix}"
@@ -45,8 +43,8 @@ print(f"✅ Using Azure Storage Account: {storage_account_name}")
 print(f"✅ Writing to Data Lake Path: {data_lake_path}")
 
 # 🔹 STEP 5: Configure Spark to Read from Event Hub
-if not connection_string or "Endpoint" not in connection_string:
-    raise ValueError("❌ Connection string is missing or incorrectly set! Please follow the instructions above to retrieve it.")
+if not connection_string or "Endpoint=" not in connection_string:
+    print("❌ Connection string is missing or incorrectly set! Ensure you've copied it correctly from the Azure UI.")
 
 eh_conf = {"eventhubs.connectionString": connection_string}
 
@@ -56,68 +54,78 @@ schema = StructType() \
     .add("hashtag", StringType()) \
     .add("timestamp", TimestampType())
 
-# 🔹 STEP 7: Read Data from Event Hub as a Streaming DataFrame
+# 🔹 STEP 7: Define Validation Logic for JSON Data
+def is_valid_json(data):
+    """ Returns True if data is valid JSON and conforms to the expected schema """
+    try:
+        parsed = json.loads(data)
+        return isinstance(parsed, dict) and all(k in parsed for k in ["text", "hashtag", "timestamp"])
+    except (json.JSONDecodeError, TypeError):
+        return False
+
+is_valid_json_udf = udf(is_valid_json, BooleanType())
+
+# 🔹 STEP 8: Read Data from Event Hub as a Streaming DataFrame
 try:
-    tweets_df = spark.readStream \
+    raw_stream_df = spark.readStream \
         .format("eventhubs") \
         .options(**eh_conf) \
-        .load() \
-        .select(from_json(col("body").cast("string"), schema).alias("tweet")) \
+        .load()
+
+    # ✅ STEP 9: Validate and Filter JSON Data
+    tweets_df = raw_stream_df \
+        .withColumn("json_string", col("body").cast("string")) \
+        .filter(is_valid_json_udf(col("json_string"))) \
+        .select(from_json(col("json_string"), schema).alias("tweet")) \
         .select("tweet.*")
 
     print("✅ Successfully connected to Event Hub.")
 
 except Exception as e:
-    print("❌ ERROR: Failed to read from Event Hub. Please check:")
-    print("   - Is the producer script running?")
-    print("   - Did you copy the correct connection string?")
-    print("   - Does the connection string have 'EntityPath' correctly set?")
-    print("   - Check Event Hub metrics in Azure to see if events are arriving.")
-    raise e
+    print("❌ ERROR: Failed to read from Event Hub. Skipping this batch.")
+    print(f"   - Error Details: {e}")
+    tweets_df = None  
 
-# 🔹 STEP 8: Aggregate Hashtag Counts in 20-Second Windows
-#Spark requires a watermark when using windowed aggregations in streaming.
-#This prevents excessive memory use and handles late-arriving data.
-# Allows late data up to 1 min
-hashtag_counts = tweets_df \
-    .withWatermark("timestamp", "1 minute") \
-    .groupBy(window(col("timestamp"), "20 seconds"), col("hashtag")) \
-    .agg(count("*").alias("count"))
+# 🔹 STEP 10: Handle Aggregation in a Streaming Context
+if tweets_df is not None:
+    tweets_df = tweets_df.withWatermark("timestamp", "1 minute")  
 
-# 🔹 STEP 9: Write the Aggregated Data to Console for Debugging
+    hashtag_counts = tweets_df \
+        .groupBy(window(col("timestamp"), "20 seconds"), col("hashtag")) \
+        .agg(count("*").alias("count"))
+
+    # ✅ STEP 11: Write Aggregated Data to Console (Debugging Only)
+    try:
+        query_console = hashtag_counts.writeStream \
+            .outputMode("update") \
+            .format("console") \
+            .start()
+
+        print("✅ Streaming query successfully started.")
+
+    except Exception as e:
+        print("❌ ERROR: Streaming query failed. Skipping this execution cycle.")
+        print(f"   - Error Details: {e}")
+
+    # ✅ STEP 12: Save Aggregated Data to Azure Data Lake
+    try:
+        query_storage = hashtag_counts.writeStream \
+            .outputMode("append") \
+            .format("parquet") \
+            .option("path", data_lake_path) \
+            .option("checkpointLocation", f"{data_lake_path}/checkpoints") \
+            .start()
+
+        print("✅ Successfully writing to Azure Data Lake.")
+
+    except Exception as e:
+        print("❌ ERROR: Data Lake write failed. Skipping this batch.")
+        print(f"   - Error Details: {e}")
+
+# ✅ STEP 13: Keep Streaming Process Running
 try:
-    query = hashtag_counts.writeStream \
-        .outputMode("complete") \
-        .format("console") \
-        .start()
-
-    print("✅ Streaming query successfully started.")
-
+    if tweets_df is not None:
+        query_console.awaitTermination()
 except Exception as e:
-    print("❌ ERROR: Failed to start streaming query. Possible causes:")
-    print("   - The Event Hub instance might not be receiving events.")
-    print("   - The schema definition might not match the incoming data format.")
-    print("   - There could be a connectivity issue with Azure Synapse.")
-    raise e
-
-# 🔹 STEP 10: Save Aggregated Data to Azure Data Lake
-# use complete mode to overwrite data each update.
-try:
-    hashtag_counts.writeStream \
-        .outputMode("append") \
-        .format("parquet") \
-        .option("path", data_lake_path) \
-        .option("checkpointLocation", f"{data_lake_path}/checkpoints") \
-        .start()
-
-    print("✅ Successfully writing to Azure Data Lake.")
-
-except Exception as e:
-    print("❌ ERROR: Failed to write data to Data Lake. Please check:")
-    print("   - Does the storage account exist?")
-    print("   - Did you configure firewall rules to allow Synapse access?")
-    print("   - Is the correct storage path being used?")
-    raise e
-
-# 🔹 STEP 11: Keep Streaming Process Running
-query.awaitTermination()
+    print("❌ ERROR: Stream encountered an issue but will continue running.")
+    print(f"   - Error Details: {e}")

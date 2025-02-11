@@ -6,7 +6,11 @@ from pyspark.sql import SparkSession
 from pyspark.sql.functions import from_json, col, count, window, desc
 from pyspark.sql.types import StructType, StringType, TimestampType
 
-# 🔹 STEP 1: Manually Retrieve the Event Hub Connection String from Azure Portal
+# 🔹 STEP 1: Manually Retrieve the Event Hub Connection String 
+# The easiest way to do it is to check the logs of your Producer!
+# When the producer starts, it prints the connection string into the console.
+# This should still be visible in your Cloud Shell (in the original tab you had)
+# If that's unavailable, follow the following steps instead:
 # Since the consumer does not have access to 'az' CLI commands, you need to manually get the connection string.
 
 # 🔸 Instructions to Retrieve the Connection String from the Azure UI:

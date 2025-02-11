@@ -12,19 +12,18 @@ resource_group = subprocess.getoutput("az group list --query '[0].name' -o tsv")
 # Retrieve the Event Hub Namespace dynamically
 eventhub_namespace = subprocess.getoutput(f"az eventhubs namespace list --resource-group {resource_group} --query '[0].name' -o tsv").strip()
 
+
 # Retrieve the Event Hub Instance Name dynamically
 eventhub_instance = subprocess.getoutput(f"az eventhubs eventhub list --resource-group {resource_group} --namespace-name {eventhub_namespace} --query '[0].name' -o tsv").strip()
 
-# Retrieve the Event Hub connection string using the new Shared Access Policy from the ARM template
-eventhub_policy_name = "EventHubSharedAccessPolicy"  # Matches the policy name in your ARM template
-connection_string = subprocess.getoutput(
-    f"az eventhubs namespace authorization-rule keys list "
-    f"--resource-group {resource_group} --namespace-name {eventhub_namespace} "
-    f"--name {eventhub_policy_name} --query primaryConnectionString -o tsv"
-).strip()
+#This matches what's given in your ARM template
+eventhub_policy_name = "EventHubSharedAccessPolicy"
+
+# Retrieve the Event Hub connection string from the authorization policy created at the Event Hub instance level
+connection_string = subprocess.getoutput(f"az eventhubs eventhub authorization-rule keys list --resource-group {resource_group} --namespace-name {eventhub_namespace} --eventhub-name {eventhub_instance} --name {eventhub_policy_name} --query primaryConnectionString -o tsv").strip()
 
 # Validate that values were retrieved successfully
-if not resource_group or not eventhub_namespace or not eventhub_instance or not connection_string:
+if not all([resource_group, eventhub_namespace, eventhub_instance, connection_string]):
     raise ValueError("❌ Failed to retrieve required Azure Event Hub details. Ensure your Azure CLI is logged in and configured correctly.")
 
 # Print retrieved values (for debugging)

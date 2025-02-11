@@ -2,70 +2,103 @@
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import from_json, col, count, window, desc
 from pyspark.sql.types import StructType, StringType, TimestampType
+import subprocess
+import time
 
-# Initialize Spark session (This runs inside Azure Synapse Spark Pool)
+# Initialize Spark session inside Azure Synapse Spark Pool
 spark = SparkSession.builder.appName("TweetConsumer").getOrCreate()
 
-# Automatically detect the resource group (Since only one exists)
-import subprocess
+### 🔍 Automatically Detect Azure Resources ###
+try:
+    # Retrieve the only resource group (since there's only one)
+    resource_group = subprocess.getoutput("az group list --query '[0].name' -o tsv").strip()
 
-resource_group = subprocess.getoutput("az group list --query '[0].name' -o tsv").strip()
+    # Get the Event Hub Namespace
+    eventhub_namespace = subprocess.getoutput(f"az eventhubs namespace list --resource-group {resource_group} --query '[0].name' -o tsv").strip()
 
-# Retrieve the Event Hub Namespace dynamically
-eventhub_namespace = subprocess.getoutput(f"az eventhubs namespace list --resource-group {resource_group} --query '[0].name' -o tsv").strip()
+    # Get the Event Hub Instance Name
+    eventhub_instance = subprocess.getoutput(f"az eventhubs eventhub list --resource-group {resource_group} --namespace-name {eventhub_namespace} --query '[0].name' -o tsv").strip()
 
-# Retrieve the Event Hub Instance Name dynamically
-eventhub_instance = subprocess.getoutput(f"az eventhubs eventhub list --resource-group {resource_group} --namespace-name {eventhub_namespace} --query '[0].name' -o tsv").strip()
+    # Get the Event Hub connection string
+    connection_string = subprocess.getoutput(f"az eventhubs namespace authorization-rule keys list --resource-group {resource_group} --namespace-name {eventhub_namespace} --name RootManageSharedAccessKey --query primaryConnectionString -o tsv").strip()
 
-# Retrieve the Event Hub connection string dynamically
-connection_string = subprocess.getoutput(f"az eventhubs namespace authorization-rule keys list --resource-group {resource_group} --namespace-name {eventhub_namespace} --name RootManageSharedAccessKey --query primaryConnectionString -o tsv").strip()
+    # Get the Azure Storage Account Name
+    storage_account = subprocess.getoutput(f"az storage account list --resource-group {resource_group} --query '[0].name' -o tsv").strip()
 
-# Validate that values were retrieved successfully
-if not resource_group or not eventhub_namespace or not eventhub_instance or not connection_string:
-    raise ValueError("Failed to retrieve required Azure Event Hub details. Ensure your Azure CLI is logged in and configured correctly.")
+    # Construct Azure Data Lake path dynamically
+    data_lake_path = f"abfss://source@{storage_account}.dfs.core.windows.net/processed_tweets"
 
-# Define Event Hub configurations
+    # Validate that all required values were retrieved successfully
+    if not all([resource_group, eventhub_namespace, eventhub_instance, connection_string, storage_account]):
+        raise ValueError("❌ Failed to retrieve one or more Azure resource details. Ensure your Azure CLI is logged in and configured correctly.")
+
+    print(f"✅ Using Resource Group: {resource_group}")
+    print(f"✅ Using Event Hub Namespace: {eventhub_namespace}")
+    print(f"✅ Using Event Hub Instance: {eventhub_instance}")
+    print(f"✅ Using Azure Storage Account: {storage_account}")
+    print(f"✅ Writing to Data Lake Path: {data_lake_path}")
+
+except Exception as e:
+    print("⚠️ Error retrieving Azure resources:", e)
+    raise
+
+### 🛠 Configure Spark to Read from Event Hub ###
 eh_conf = {
     "eventhubs.connectionString": connection_string
 }
 
-# Define Schema for incoming tweets
-schema = StructType([
-    StructType().add("text", StringType()) \
-                .add("hashtag", StringType()) \
-                .add("timestamp", TimestampType())
-])
+### 📜 Define Schema for Incoming Tweets ###
+schema = StructType() \
+    .add("text", StringType()) \
+    .add("hashtag", StringType()) \
+    .add("timestamp", TimestampType())
 
-# Read from Event Hub as a streaming DataFrame
-tweets_df = spark.readStream \
-    .format("eventhubs") \
-    .options(**eh_conf) \
-    .load() \
-    .select(from_json(col("body").cast("string"), schema).alias("tweet")) \
-    .select("tweet.*")
+### 📥 Read from Event Hub as a Streaming DataFrame ###
+try:
+    tweets_df = spark.readStream \
+        .format("eventhubs") \
+        .options(**eh_conf) \
+        .load() \
+        .select(from_json(col("body").cast("string"), schema).alias("tweet")) \
+        .select("tweet.*")
 
-# Perform real-time hashtag counting using Spark Streaming
+except Exception as e:
+    print("❌ Failed to read from Event Hub. Check if the producer is running.")
+    raise
+
+### 📊 Count Hashtags in 20-Second Windows ###
 hashtag_counts = tweets_df \
-    .groupBy(window(col("timestamp"), "10 minutes"), col("hashtag")) \
+    .groupBy(window(col("timestamp"), "20 seconds"), col("hashtag")) \
     .agg(count("*").alias("count")) \
     .orderBy(desc("count"))
 
-# Write results to console (for debugging)
-query = hashtag_counts.writeStream \
-    .outputMode("complete") \
-    .format("console") \
-    .start()
+### ✅ Write results to console (for debugging) ###
+try:
+    query = hashtag_counts.writeStream \
+        .outputMode("complete") \
+        .format("console") \
+        .start()
 
-# Save results to Azure Data Lake (Change storage path as needed)
-storage_account = subprocess.getoutput("az storage account list --resource-group {} --query '[0].name' -o tsv".format(resource_group)).strip()
-data_lake_path = f"abfss://source@{storage_account}.dfs.core.windows.net/processed_tweets"
+    print("✅ Streaming query successfully started.")
 
-hashtag_counts.writeStream \
-    .outputMode("append") \
-    .format("parquet") \
-    .option("path", data_lake_path) \
-    .option("checkpointLocation", f"{data_lake_path}/checkpoints") \
-    .start()
+except Exception as e:
+    print("❌ Error starting streaming query:", e)
+    raise
 
-# Await termination of streaming job
+### 💾 Save results to Azure Data Lake ###
+try:
+    hashtag_counts.writeStream \
+        .outputMode("append") \
+        .format("parquet") \
+        .option("path", data_lake_path) \
+        .option("checkpointLocation", f"{data_lake_path}/checkpoints") \
+        .start()
+
+    print("✅ Successfully writing to Azure Data Lake.")
+
+except Exception as e:
+    print("❌ Error writing to Azure Data Lake:", e)
+    raise
+
+### 🔄 Keep Streaming Alive ###
 query.awaitTermination()

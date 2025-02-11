@@ -63,21 +63,25 @@ tweets = [
 tweet_index = 0
 
 # Continuously send 2 tweets every 5 seconds
+# Ensure all messages are encoded as UTF-8 JSON
 while True:
-    # Create a batch object
     event_data_batch = producer.create_batch()
-
-    # Add exactly 2 tweets per batch
-    for _ in range(2):
+    
+    sent_tweets = []  # ✅ Track which tweets are being sent
+    
+    for _ in range(2):  # ✅ Send exactly 2 tweets per batch
         tweet = tweets[tweet_index]
-        event_data_batch.add(EventData(json.dumps(tweet)))
+        tweet_json = json.dumps(tweet, ensure_ascii=False).encode('utf-8')  # ✅ Ensure UTF-8 encoding
+        event_data_batch.add(EventData(tweet_json))
+        
+        sent_tweets.append(tweet_index)  # ✅ Track which tweets were sent
 
         # Move to the next tweet
-        tweet_index = (tweet_index + 1) % len(tweets)  # Loops back to start if at the end
+        tweet_index = (tweet_index + 1) % len(tweets)  # ✅ Loop back to start when reaching the end
 
     # Send the batch to the Event Hub
     producer.send_batch(event_data_batch)
-    print(f"✅ Sent tweets {tweet_index-1} and {tweet_index} to Event Hub.")
+    
+    print(f"✅ Sent tweets {sent_tweets[0]} and {sent_tweets[1]} to Event Hub.")  # ✅ Corrected indexing
 
-    # Wait for 5 seconds before sending the next batch
     time.sleep(5)

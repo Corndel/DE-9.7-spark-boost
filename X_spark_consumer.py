@@ -82,9 +82,7 @@ except Exception as e:
 hashtag_counts = tweets_df \
     .withWatermark("timestamp", "1 minute") \
     .groupBy(window(col("timestamp"), "20 seconds"), col("hashtag")) \
-    .agg(count("*").alias("count")) \
-    .orderBy(desc("count"))
-
+    .agg(count("*").alias("count"))
 
 # 🔹 STEP 9: Write the Aggregated Data to Console for Debugging
 try:

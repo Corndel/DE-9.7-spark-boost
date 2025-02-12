@@ -31,7 +31,7 @@ postfix = "XXXXXX"  # 🔴 Replace with your assigned suffix from the ARM deploy
 eventhub_namespace = f"eventhub{postfix}"
 eventhub_instance = f"ehinstance{postfix}"
 storage_account_name = f"datalake{postfix}"
-data_lake_path = f"abfss://source@{storage_account_name}.dfs.core.windows.net/processed_tweets"
+data_lake_path = f"abfss://source@{storage_account_name}.dfs.core.windows.net/processed-tweets"
 
 # 🔹 STEP 4: Initialize Spark Session (Runs in Azure Synapse Spark Pool)
 spark = SparkSession.builder.appName("TweetConsumer").getOrCreate()

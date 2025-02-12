@@ -56,12 +56,14 @@ schema = StructType() \
 
 # 🔹 STEP 7: Define Validation Logic for JSON Data
 def is_valid_json(data):
-    """ Returns True if data is valid JSON and conforms to the expected schema """
     try:
-        parsed = json.loads(data)
+        if data is None:
+            return False
+        decoded_data = data.encode("utf-8").decode("utf-8")  # Ensures valid UTF-8 encoding
+        parsed = json.loads(decoded_data)
         return isinstance(parsed, dict) and all(k in parsed for k in ["text", "hashtag", "timestamp"])
-    except (json.JSONDecodeError, TypeError):
-        return False
+    except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
+        return Fals
 
 is_valid_json_udf = udf(is_valid_json, BooleanType())
 
@@ -123,9 +125,9 @@ if tweets_df is not None:
         print(f"   - Error Details: {e}")
 
 # ✅ STEP 13: Keep Streaming Process Running
+# Ensure streaming process does not crash the notebook
 try:
     if tweets_df is not None:
         query_console.awaitTermination()
 except Exception as e:
-    print("❌ ERROR: Stream encountered an issue but will continue running.")
-    print(f"   - Error Details: {e}")
+    print(f"❌ ERROR: Stream encountered an issue but will continue running. Details: {e}")

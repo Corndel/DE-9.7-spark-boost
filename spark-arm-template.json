@@ -69,6 +69,17 @@
       }
     },
     {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2021-09-01",
+      "name": "[concat(parameters('storageAccountName'), '/default/processed-tweets')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+      ],
+      "properties": {
+        "publicAccess": "None"
+      }
+    },
+    {
       "type": "Microsoft.EventHub/namespaces",
       "apiVersion": "2017-04-01",
       "name": "[parameters('eventHubNamespace')]",
@@ -109,7 +120,8 @@
       "location": "[parameters('location')]",
       "dependsOn": [
         "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
-        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', variables('containerName'))]"
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', variables('containerName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default/processed-tweets')]"
       ],
       "identity": {
         "type": "SystemAssigned"
@@ -120,35 +132,6 @@
           "filesystem": "[variables('containerName')]"
         },
         "publicNetworkAccess": "Enabled"
-      }
-    },
-    {
-      "type": "Microsoft.Synapse/workspaces/bigDataPools",
-      "apiVersion": "2019-06-01-preview",
-      "name": "[concat(parameters('synapseWorkspaceName'), '/', parameters('sparkPoolName'))]",
-      "location": "[parameters('location')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Synapse/workspaces', parameters('synapseWorkspaceName'))]"
-      ],
-      "properties": {
-        "nodeCount": 3,
-        "nodeSizeFamily": "[parameters('sparkNodeFamily')]",
-        "nodeSize": "[parameters('sparkNodeSize')]",
-        "autoScale": {
-          "enabled": false,
-          "minNodeCount": 3,
-          "maxNodeCount": 3
-        },
-        "dynamicExecutorAllocation": {
-          "enabled": true,
-          "minExecutors": 1,
-          "maxExecutors": 2
-        },
-        "autoPause": {
-          "enabled": true,
-          "delayInMinutes": 15
-        },
-        "sparkVersion": "3.4"
       }
     }
   ]

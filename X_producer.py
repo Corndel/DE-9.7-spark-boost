@@ -5,6 +5,7 @@ from azure.eventhub import EventHubProducerClient, EventData
 import json
 import time
 import subprocess
+import random
 
 # Automatically detect the single available resource group in Azure
 resource_group = subprocess.getoutput("az group list --query '[0].name' -o tsv").strip()
@@ -36,6 +37,13 @@ print(f"✅ Using Event Hub Connection String: {connection_string}")
 # Create a producer client to send messages to the Event Hub.
 producer = EventHubProducerClient.from_connection_string(connection_string, eventhub_name=eventhub_instance)
 
+#List of 10 IT magazines will be used to randomise and vary our tweets slightly!
+it_magazines = [
+    "TechInsider", "CyberTimes", "DataWorld", "AI Digest", "Cloud Computing Weekly",
+    "Quantum Innovations", "Machine Learning Monthly", "DevOps Spectrum", "IT Security Review", "Big Data Journal"
+]
+
+#This tweet data will be varied slightly to make it more random
 tweets = [
     {"text": "Great workplace culture at the #Marketing department in AcmeCorp", "hashtag": "#Marketing", "timestamp": "2025-02-10T10:00:00Z"},
     {"text": "Struggling with outdated AcmeCorp processes in #RetailOps", "hashtag": "#RetailOps", "timestamp": "2025-02-10T10:01:00Z"},
@@ -70,18 +78,28 @@ while True:
     sent_tweets = []  # ✅ Track which tweets are being sent
     
     for _ in range(2):  # ✅ Send exactly 2 tweets per batch
-        tweet = tweets[tweet_index]
-        tweet_json = json.dumps(tweet, ensure_ascii=False).encode('utf-8')  # ✅ Ensure UTF-8 encoding
-        event_data_batch.add(EventData(tweet_json))
+        random_tweet = random.choice(tweets)  # ✅ Pick a random tweet
+        random_magazine = random.choice(it_magazines)  # ✅ Pick a random IT magazine
+
+        # Add the random IT Magazine as our "news source" followed by a colon and then randomised text
+        prefixed_text = f"{random_magazine}: {random_tweet['text']}"
+
+        # Construct the final tweet structure
+        tweet_payload = {
+            "text": prefixed_text,
+            "hashtag": random_tweet["hashtag"],
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())  # ✅ Dynamic timestamp
+        }
         
-        sent_tweets.append(tweet_index)  # ✅ Track which tweets were sent
+        tweet_json = json.dumps(tweet_payload, ensure_ascii=False).encode('utf-8')  # ✅ Ensure UTF-8 encoding
+        event_data_batch.add(EventData(tweet_json))
 
         # Move to the next tweet
-        tweet_index = (tweet_index + 1) % len(tweets)  # ✅ Loop back to start when reaching the end
+        tweet_index+=1
 
     # Send the batch to the Event Hub
     producer.send_batch(event_data_batch)
     
-    print(f"✅ Sent tweets {sent_tweets[0]} and {sent_tweets[1]} to Event Hub.")  # ✅ Corrected indexing
+    print(f"✅ Sent tweets {tweet_index-1} and {tweet_index} to Event Hub.") 
 
     time.sleep(5)

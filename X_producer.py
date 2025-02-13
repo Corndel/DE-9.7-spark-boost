@@ -6,6 +6,7 @@ import json
 import time
 import subprocess
 import random
+import base64
 
 # Automatically detect the single available resource group in Azure
 resource_group = subprocess.getoutput("az group list --query '[0].name' -o tsv").strip()
@@ -91,8 +92,9 @@ while True:
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())  # ✅ Dynamic timestamp
         }
         
-        tweet_json = json.dumps(tweet_payload, ensure_ascii=False).encode('utf-8')  # ✅ Ensure UTF-8 encoding
-        event_data_batch.add(EventData(tweet_json))
+        tweet_json = json.dumps(tweet_payload, ensure_ascii=False)
+        encoded_message = base64.b64encode(tweet_json.encode("utf-8")).decode("utf-8")
+        event_data_batch.add(EventData(encoded_message))
 
         # Move to the next tweet
         tweet_index+=1

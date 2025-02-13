@@ -133,6 +133,35 @@
         },
         "publicNetworkAccess": "Enabled"
       }
+    },
+    {
+      "type": "Microsoft.Synapse/workspaces/bigDataPools",
+      "apiVersion": "2019-06-01-preview",
+      "name": "[concat(parameters('synapseWorkspaceName'), '/', parameters('sparkPoolName'))]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Synapse/workspaces', parameters('synapseWorkspaceName'))]"
+      ],
+      "properties": {
+        "nodeCount": 3,
+        "nodeSizeFamily": "[parameters('sparkNodeFamily')]",
+        "nodeSize": "[parameters('sparkNodeSize')]",
+        "autoScale": {
+          "enabled": true,
+          "minNodeCount": 3,
+          "maxNodeCount": 3
+        },
+        "dynamicExecutorAllocation": {
+          "enabled": true,
+          "minExecutors": 1,
+          "maxExecutors": 2
+        },
+        "autoPause": {
+          "enabled": true,
+          "delayInMinutes": 15
+        },
+        "sparkVersion": "3.4"
+      }
     }
   ]
 }

@@ -147,14 +147,10 @@
         "nodeSizeFamily": "[parameters('sparkNodeFamily')]",
         "nodeSize": "[parameters('sparkNodeSize')]",
         "autoScale": {
-          "enabled": true,
-          "minNodeCount": 3,
-          "maxNodeCount": 3
+          "enabled": false
         },
         "dynamicExecutorAllocation": {
-          "enabled": true,
-          "minExecutors": 1,
-          "maxExecutors": 2
+          "enabled": false
         },
         "autoPause": {
           "enabled": true,

@@ -107,8 +107,11 @@ if tweets_df is not None:
     tweets_df = tweets_df.withWatermark("timestamp", "1 minute")  
 
     hashtag_counts = tweets_df \
-        .groupBy(window(col("timestamp"), "20 seconds"), col("hashtag")) \
+        .groupBy(window(col("timestamp"), "30 seconds"), col("hashtag")) \
         .agg(count("*").alias("count"))
+    
+    # Merge partitions into 1 file per batch
+    hashtag_counts = hashtag_counts.coalesce(1)  
 
     # ✅ STEP 11: Write Aggregated Data to Console (Debugging Only)
     try:
@@ -123,13 +126,14 @@ if tweets_df is not None:
         print("❌ ERROR: Streaming query failed. Skipping this execution cycle.")
         print(f"   - Error Details: {e}")
 
-    # ✅ STEP 12: Save Aggregated Data to Azure Data Lake
+    # ✅ STEP 12: Save Aggregated Data to Azure Data Lake (write every 30 secs)
     try:
         query_storage = hashtag_counts.writeStream \
             .outputMode("append") \
             .format("parquet") \
             .option("path", data_lake_path) \
             .option("checkpointLocation", f"{data_lake_path}/checkpoints") \
+            .trigger(processingTime="30 seconds")\
             .start()
 
         print("✅ Successfully writing to Azure Data Lake.")

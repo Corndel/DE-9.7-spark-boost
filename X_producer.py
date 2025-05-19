@@ -22,7 +22,10 @@ eventhub_instance = subprocess.getoutput(f"az eventhubs eventhub list --resource
 eventhub_policy_name = "EventHubSharedAccessPolicy"
 
 # Retrieve the Event Hub connection string from the authorization policy created at the Event Hub instance level
-connection_string = subprocess.getoutput(f"az eventhubs eventhub authorization-rule keys list --resource-group {resource_group} --namespace-name {eventhub_namespace} --eventhub-name {eventhub_instance} --name {eventhub_policy_name} --query primaryConnectionString -o tsv").strip()
+connection_string_raw = subprocess.getoutput(
+    f"az eventhubs eventhub authorization-rule keys list --resource-group {resource_group} --namespace-name {eventhub_namespace} --eventhub-name {eventhub_instance} --name {eventhub_policy_name} --query primaryConnectionString -o tsv"
+).strip()
+connection_string = next((line for line in connection_string_raw.splitlines() if line.startswith("Endpoint=")), "")
 
 # Validate that values were retrieved successfully
 if not all([resource_group, eventhub_namespace, eventhub_instance, connection_string]):

@@ -35,7 +35,7 @@
     "sparkNodeFamily": {
       "defaultValue": "MemoryOptimized",
       "type": "string",
-      "allowedValues": ["MemoryOptimized", "ComputeOptimized"]
+      "allowedValues": ["MemoryOptimized"]
     }
   },
   "variables": {

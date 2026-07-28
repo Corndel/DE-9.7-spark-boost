@@ -85,8 +85,8 @@
       "name": "[parameters('eventHubNamespace')]",
       "location": "[parameters('location')]",
       "sku": {
-        "name": "Standard",
-        "tier": "Standard"
+        "name": "Basic",
+        "tier": "Basic"
       }
     },
     {

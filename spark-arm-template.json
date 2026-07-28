@@ -30,7 +30,7 @@
     "sparkNodeSize": {
       "defaultValue": "Small",
       "type": "string",
-      "allowedValues": ["Small", "Medium", "Large"]
+      "allowedValues": ["Small"]
     },
     "sparkNodeFamily": {
       "defaultValue": "MemoryOptimized",

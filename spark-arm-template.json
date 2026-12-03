@@ -7,8 +7,11 @@
       "type": "string"
     },
     "location": {
-      "defaultValue": "[resourceGroup().location]",
-      "type": "string"
+      "defaultValue": "eastus",
+      "type": "string",
+      "metadata": {
+        "description": "Region for all resources. Keep East US in the Pluralsight sandbox: the sandbox resource group itself may be in a region the sandbox does not allow (such as West US)."
+      }
     },
     "eventHubNamespace": {
       "defaultValue": "[concat('eventhub', uniqueString(resourceGroup().id))]",
@@ -156,7 +159,7 @@
           "enabled": true,
           "delayInMinutes": 15
         },
-        "sparkVersion": "3.4"
+        "sparkVersion": "3.5"
       }
     }
   ]
